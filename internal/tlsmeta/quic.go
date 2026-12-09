@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"sort"
+	"time"
 )
 
 // QUIC carries the TLS ClientHello in CRYPTO frames inside Initial packets.
@@ -242,12 +243,16 @@ func skipVarints(p []byte, n int) []byte {
 const (
 	quicMaxConns  = 256      // pending handshakes tracked at once
 	quicMaxStream = 16 << 10 // CRYPTO bytes buffered per handshake
+	// quicMaxAge drops a handshake whose ClientHello never completes. The
+	// packets of one ClientHello leave the client back to back.
+	quicMaxAge = 10 * time.Second
 )
 
 type quicConn struct {
 	frags []cryptoFrag
 	size  int
 	seq   uint64
+	added time.Time
 }
 
 // QUICSNI recovers SNI hostnames from QUIC client Initial packets. A
@@ -258,11 +263,12 @@ type quicConn struct {
 type QUICSNI struct {
 	conns map[string]*quicConn
 	seq   uint64
+	now   func() time.Time
 }
 
 // NewQUICSNI returns an empty reassembler.
 func NewQUICSNI() *QUICSNI {
-	return &QUICSNI{conns: map[string]*quicConn{}}
+	return &QUICSNI{conns: map[string]*quicConn{}, now: time.Now}
 }
 
 // Feed takes one UDP payload sent by a client. scope separates connections
@@ -273,6 +279,12 @@ func (q *QUICSNI) Feed(scope string, datagram []byte) string {
 	if !ok || len(frags) == 0 {
 		return ""
 	}
+	now := q.now()
+	for k, c := range q.conns {
+		if now.Sub(c.added) > quicMaxAge {
+			delete(q.conns, k)
+		}
+	}
 	k := scope + "|" + string(dcid)
 	c := q.conns[k]
 	if c == nil {
@@ -280,7 +292,7 @@ func (q *QUICSNI) Feed(scope string, datagram []byte) string {
 			q.evictOldest()
 		}
 		q.seq++
-		c = &quicConn{seq: q.seq}
+		c = &quicConn{seq: q.seq, added: now}
 		q.conns[k] = c
 	}
 	for _, f := range frags {

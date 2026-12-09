@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func readHex(t *testing.T, name string) []byte {
@@ -216,5 +217,17 @@ func TestQUICSNIBounded(t *testing.T) {
 	}
 	if _, ok := s.conns["f|"+string([]byte{0, 0, 0, 0, 0, 0, 0, 0})]; ok {
 		t.Fatal("oldest connection not evicted")
+	}
+}
+
+func TestQUICSNIExpires(t *testing.T) {
+	s := NewQUICSNI()
+	now := time.Unix(1000, 0)
+	s.now = func() time.Time { return now }
+	s.Feed("f", sealInitial(t, []byte{1, 2, 3, 4, 5, 6, 7, 8}, 0, cryptoFrame(100, []byte("x"))))
+	now = now.Add(quicMaxAge + time.Second)
+	s.Feed("f", sealInitial(t, []byte{9, 9, 9, 9, 9, 9, 9, 9}, 0, cryptoFrame(100, []byte("x"))))
+	if len(s.conns) != 1 {
+		t.Fatalf("tracking %d connections, want 1 (the stale one dropped)", len(s.conns))
 	}
 }
