@@ -44,28 +44,38 @@ type cryptoFrag struct {
 
 // expandLabel is HKDF-Expand-Label from RFC 8446 section 7.1 with an empty
 // context.
-func expandLabel(secret []byte, label string, n int) []byte {
+func expandLabel(secret []byte, label string, n int) ([]byte, error) {
 	full := "tls13 " + label
 	info := make([]byte, 0, 4+len(full))
 	info = append(info, byte(n>>8), byte(n), byte(len(full)))
 	info = append(info, full...)
 	info = append(info, 0)
-	out, err := hkdf.Expand(sha256.New, secret, string(info), n)
-	if err != nil {
-		panic(err) // only fails for lengths far beyond what is asked here
-	}
-	return out
+	return hkdf.Expand(sha256.New, secret, string(info), n)
 }
 
 // clientInitialKeys derives the client's Initial AEAD key, IV, and header
-// protection key from the destination connection ID.
-func clientInitialKeys(v quicVersion, dcid []byte) (key, iv, hp []byte) {
+// protection key from the destination connection ID. The connection ID comes
+// from the network, so errors (FIPS 140-only mode rejects short secrets) are
+// returned, never panicked on.
+func clientInitialKeys(v quicVersion, dcid []byte) (key, iv, hp []byte, err error) {
 	initial, err := hkdf.Extract(sha256.New, dcid, v.salt)
 	if err != nil {
-		panic(err)
+		return nil, nil, nil, err
 	}
-	client := expandLabel(initial, "client in", 32)
-	return expandLabel(client, v.keyLabel, 16), expandLabel(client, v.ivLabel, 12), expandLabel(client, v.hpLabel, 16)
+	client, err := expandLabel(initial, "client in", 32)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if key, err = expandLabel(client, v.keyLabel, 16); err != nil {
+		return nil, nil, nil, err
+	}
+	if iv, err = expandLabel(client, v.ivLabel, 12); err != nil {
+		return nil, nil, nil, err
+	}
+	if hp, err = expandLabel(client, v.hpLabel, 16); err != nil {
+		return nil, nil, nil, err
+	}
+	return key, iv, hp, nil
 }
 
 // varint reads a QUIC variable-length integer (RFC 9000 section 16).
@@ -127,7 +137,10 @@ func quicInitialCrypto(b []byte) (dcid []byte, frags []cryptoFrag, ok bool) {
 	}
 	end := pnOff + int(length)
 
-	key, iv, hpKey := clientInitialKeys(v, dcid)
+	key, iv, hpKey, err := clientInitialKeys(v, dcid)
+	if err != nil {
+		return nil, nil, false
+	}
 	hp, err := aes.NewCipher(hpKey)
 	if err != nil {
 		return nil, nil, false
@@ -158,6 +171,7 @@ func quicInitialCrypto(b []byte) (dcid []byte, frags []cryptoFrag, ok bool) {
 	if err != nil {
 		return nil, nil, false
 	}
+	// Only the CRYPTO frames survive; the rest of the plaintext is dropped here.
 	return append([]byte(nil), dcid...), cryptoFrames(plain), true
 }
 
@@ -270,6 +284,9 @@ func (q *QUICSNI) Feed(scope string, datagram []byte) string {
 		q.conns[k] = c
 	}
 	for _, f := range frags {
+		if c.has(f) { // retransmitted Initial
+			continue
+		}
 		if f.off > quicMaxStream || c.size+len(f.data) > quicMaxStream {
 			delete(q.conns, k)
 			return ""
@@ -288,6 +305,15 @@ func (q *QUICSNI) Feed(scope string, datagram []byte) string {
 		delete(q.conns, k)
 	}
 	return ""
+}
+
+func (c *quicConn) has(f cryptoFrag) bool {
+	for _, g := range c.frags {
+		if g.off == f.off && len(g.data) == len(f.data) {
+			return true
+		}
+	}
+	return false
 }
 
 // contiguous returns the handshake stream from offset 0 up to the first gap.

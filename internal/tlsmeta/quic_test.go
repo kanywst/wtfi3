@@ -45,7 +45,10 @@ func TestClientInitialKeys(t *testing.T) {
 		{0x6b3343cf, "8b1a0bc121284290a29e0971b5cd045d", "91f73e2351d8fa91660e909f", "45b95e15235d6f45a6b19cbcb0294ba9"},
 	}
 	for _, c := range cases {
-		key, iv, hp := clientInitialKeys(quicVersions[c.version], dcid)
+		key, iv, hp, err := clientInitialKeys(quicVersions[c.version], dcid)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if hex.EncodeToString(key) != c.key || hex.EncodeToString(iv) != c.iv || hex.EncodeToString(hp) != c.hp {
 			t.Errorf("version %#x: key=%x iv=%x hp=%x", c.version, key, iv, hp)
 		}
@@ -93,7 +96,10 @@ func sealInitial(t *testing.T, dcid []byte, pn uint16, frames []byte) []byte {
 	for len(frames) < 32 {
 		frames = append(frames, 0) // PADDING, so the header protection sample exists
 	}
-	key, iv, hpKey := clientInitialKeys(quicVersions[1], dcid)
+	key, iv, hpKey, err := clientInitialKeys(quicVersions[1], dcid)
+	if err != nil {
+		t.Fatal(err)
+	}
 	length := 2 + len(frames) + 16
 	hdr := []byte{0xc1, 0, 0, 0, 1, byte(len(dcid))} // long header, Initial, 2-byte packet number
 	hdr = append(hdr, dcid...)
@@ -175,8 +181,14 @@ func TestQUICSNIReassembly(t *testing.T) {
 	head = append(head, cryptoFrame(0, ch[:q])...)
 
 	s := NewQUICSNI()
-	if got := s.Feed("f", sealInitial(t, dcid, 1, tail)); got != "" {
-		t.Fatalf("tail alone: SNI = %q, want empty", got)
+	// Retransmissions must not count against the per-connection buffer cap.
+	for i := 0; i < 2*quicMaxStream/len(tail); i++ {
+		if got := s.Feed("f", sealInitial(t, dcid, uint16(1+i), tail)); got != "" {
+			t.Fatalf("tail alone: SNI = %q, want empty", got)
+		}
+	}
+	if c := s.conns["f|"+string(dcid)]; c == nil || c.size != len(ch)-half {
+		t.Fatal("retransmitted CRYPTO frames were buffered twice")
 	}
 	if got := NewQUICSNI().Feed("f", sealInitial(t, dcid, 0, head)); got != "" {
 		t.Fatalf("head alone: SNI = %q, want empty", got)
