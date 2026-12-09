@@ -45,7 +45,7 @@ flowchart LR
 | 802.11 radio | WPA3 (SAE) | Practically no: forward secrecy per session. |
 | Application | TLS / HTTPS | No. But SNI, DNS, destination IP, volume, and timing leak as metadata. |
 
-wtfi3 does not attempt radio-layer decryption. When you run it over WiFi you are already associated to the network, so the OS hands you decrypted 802.11 frames as ordinary Ethernet frames. TLS payloads remain encrypted, and wtfi3 never tries to decrypt them. It reads only the metadata that is exposed in the clear.
+wtfi3 does not attempt radio-layer decryption. When you run it over WiFi you are already associated to the network, so the OS hands you decrypted 802.11 frames as ordinary Ethernet frames. TLS payloads remain encrypted, and wtfi3 never tries to decrypt them. The one exception is the QUIC Initial packet, whose keys are public (see Hostnames below); wtfi3 opens it only to read the SNI. It reads only the metadata that is exposed in the clear.
 
 ### Wall 3: authorization
 
@@ -103,7 +103,7 @@ flowchart LR
 
 - **Device attribution is by IP, not MAC.** Under MITM the layer-2 MAC on a device's download frames is rewritten to the wtfi3 host, so MAC-based accounting would misattribute traffic. Keying devices on the LAN IP address keeps attribution correct in both modes. The MAC (for vendor lookup) is learned from ARP and from frames a device sources directly.
 - **Vendor lookup** uses the embedded IEEE OUI database (`web/oui.tsv`, ~52k prefixes). Locally administered or randomized MACs are flagged rather than guessed.
-- **Hostnames** come from two sources: DNS responses (name to answer) and the SNI field of TLS ClientHello messages on ports 443/8443.
+- **Hostnames** come from two sources: DNS responses (name to answer) and the SNI field of TLS ClientHello messages on TCP ports 443/8443. HTTP/3 sends its ClientHello inside QUIC Initial packets on UDP 443; those are encrypted, but with keys derived from the connection ID in the packet header (RFC 9001 section 5.2), so wtfi3 decrypts them, reassembles the ClientHello when it spans several packets, and reads the SNI the same way. Only the CRYPTO frames are kept, in memory, until the SNI is read, the ClientHello turns out to have none, or at most about 25 seconds have passed; the rest of the plaintext is dropped. Nothing after the Initial packets can be decrypted.
 
 ### Avoiding double counting in spoof mode
 

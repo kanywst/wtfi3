@@ -9,9 +9,11 @@ package main
 
 import (
 	"bytes"
+	"encoding/hex"
 	"log"
 	"net"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/gopacket/gopacket"
@@ -63,6 +65,31 @@ func tcpPkt(srcMAC, dstMAC net.HardwareAddr, srcIP, dstIP net.IP, dport layers.T
 	return buf.Bytes()
 }
 
+// quicInitial is the protected QUIC v1 client Initial packet from RFC 9001
+// appendix A.2 (SNI example.com). Run gensample from the repository root.
+func quicInitial() []byte {
+	raw, err := os.ReadFile("internal/tlsmeta/testdata/rfc9001-client-initial.hex")
+	if err != nil {
+		log.Fatal(err)
+	}
+	b, err := hex.DecodeString(strings.TrimSpace(string(raw)))
+	if err != nil {
+		log.Fatal(err)
+	}
+	return b
+}
+
+func udpPkt(srcMAC, dstMAC net.HardwareAddr, srcIP, dstIP net.IP, dport layers.UDPPort, payload []byte) []byte {
+	eth := &layers.Ethernet{SrcMAC: srcMAC, DstMAC: dstMAC, EthernetType: layers.EthernetTypeIPv4}
+	ip := &layers.IPv4{Version: 4, IHL: 5, TTL: 64, Protocol: layers.IPProtocolUDP, SrcIP: srcIP, DstIP: dstIP}
+	udp := &layers.UDP{SrcPort: 50000, DstPort: dport}
+	udp.SetNetworkLayerForChecksum(ip)
+	buf := gopacket.NewSerializeBuffer()
+	gopacket.SerializeLayers(buf, gopacket.SerializeOptions{FixLengths: true, ComputeChecksums: true},
+		eth, ip, udp, gopacket.Payload(payload))
+	return buf.Bytes()
+}
+
 func dnsResp(srcMAC, dstMAC net.HardwareAddr, srcIP, dstIP net.IP, name, answer string) []byte {
 	eth := &layers.Ethernet{SrcMAC: srcMAC, DstMAC: dstMAC, EthernetType: layers.EthernetTypeIPv4}
 	ip := &layers.IPv4{Version: 4, IHL: 5, TTL: 64, Protocol: layers.IPProtocolUDP, SrcIP: srcIP, DstIP: dstIP}
@@ -105,6 +132,7 @@ func main() {
 		tcpPkt(phone, me, phoneIP, net.IPv4(93, 184, 216, 34), 443, bytes.Repeat([]byte{0}, 1400)),
 		tcpPkt(tv, me, tvIP, net.IPv4(140, 82, 121, 4), 443, clientHello("api.netflix.com")),
 		tcpPkt(tv, me, tvIP, net.IPv4(140, 82, 121, 4), 443, bytes.Repeat([]byte{0}, 800)),
+		udpPkt(phone, me, phoneIP, net.IPv4(93, 184, 215, 14), 443, quicInitial()), // HTTP/3
 		dnsResp(gw, me, router, phoneIP, "www.youtube.com", "142.250.196.142"),
 		dnsResp(gw, me, router, tvIP, "api.netflix.com", "44.242.61.10"),
 	}

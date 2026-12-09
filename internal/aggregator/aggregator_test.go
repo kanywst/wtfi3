@@ -2,7 +2,10 @@ package aggregator
 
 import (
 	"bytes"
+	"encoding/hex"
 	"net"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -218,5 +221,37 @@ func TestNoArrivalsDuringInitialBaseline(t *testing.T) {
 	st := New(testSelf(), false, "test")
 	if st.isNewArrival(&Device{FirstSeen: st.start.Add(time.Second)}) {
 		t.Error("device discovered during the initial baseline was flagged as new")
+	}
+}
+
+func TestConsumeQUICSNI(t *testing.T) {
+	raw, err := os.ReadFile("../tlsmeta/testdata/rfc9001-client-initial.hex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial, err := hex.DecodeString(strings.TrimSpace(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	self := testSelf()
+	phone := net.HardwareAddr{0x3c, 0x22, 0xfb, 0xaa, 0xbb, 0xcc}
+	phoneIP := net.IPv4(192, 168, 0, 20).To4()
+	dstIP := net.IPv4(142, 250, 0, 1).To4()
+
+	eth := &layers.Ethernet{SrcMAC: phone, DstMAC: self.MAC, EthernetType: layers.EthernetTypeIPv4}
+	ip := &layers.IPv4{Version: 4, IHL: 5, TTL: 64, Protocol: layers.IPProtocolUDP, SrcIP: phoneIP, DstIP: dstIP}
+	udp := &layers.UDP{SrcPort: 50000, DstPort: 443}
+	_ = udp.SetNetworkLayerForChecksum(ip)
+	buf := gopacket.NewSerializeBuffer()
+	opts := gopacket.SerializeOptions{FixLengths: true, ComputeChecksums: true}
+	if err := gopacket.SerializeLayers(buf, opts, eth, ip, udp, gopacket.Payload(initial)); err != nil {
+		t.Fatalf("serialize: %v", err)
+	}
+
+	st := New(self, false, "test")
+	st.Consume(gopacket.NewPacket(buf.Bytes(), layers.LayerTypeEthernet, gopacket.Default))
+	snap := st.Snapshot()
+	if len(snap.Flows) != 1 || snap.Flows[0].Proto != "udp" || snap.Flows[0].SNI != "example.com" {
+		t.Fatalf("flows = %+v, want one udp/443 flow with SNI example.com", snap.Flows)
 	}
 }

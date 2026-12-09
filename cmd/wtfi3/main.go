@@ -8,7 +8,8 @@
 //	wtfi3 -r cap.pcap                       # offline replay (no root)
 //	wtfi3 -r cap.pcap -json                  # headless: print metadata as JSON
 //
-// TLS payloads are never decrypted; only metadata (endpoints, volume, DNS, SNI)
+// TLS payloads are never decrypted (QUIC Initial packets, whose keys are public,
+// are opened only to read the SNI); only metadata (endpoints, volume, DNS, SNI)
 // is shown at http://localhost:8080 (loopback only unless -listen says otherwise).
 package main
 

@@ -95,7 +95,7 @@ flowchart TB
 - **MAC and OUI**: wtfi3 names each device and guesses its vendor. Link layer.
 - **IP**: wtfi3 keys each device and flow by address. Internet layer.
 - **Port and TCP/UDP**: wtfi3 labels each flow's protocol and destination port. Transport layer.
-- **DNS and SNI**: wtfi3 recovers destination hostnames without decrypting anything. Application layer metadata.
+- **DNS and SNI**: wtfi3 recovers destination hostnames without decrypting any content. Application layer metadata.
 - **Encrypted payload**: the actual content stays sealed. wtfi3 never opens it.
 
 Now that the layers make sense, read [how wtfi3 works](how-it-works.md) to see how switching, encryption, and authorization shape what is actually capturable.

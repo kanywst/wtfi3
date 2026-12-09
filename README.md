@@ -4,7 +4,7 @@
 
 **wtfi3** shows you who is talking to whom on a WiFi network you administer. Connect to your own network, run one binary, open a browser, and watch every device's flows, DNS lookups, destination hostnames, and bandwidth in real time.
 
-It is a passive/metadata visualizer, not a wiretap: TLS payloads are never decrypted. What you get is the shape of the traffic: endpoints, volume, protocols, DNS names, and TLS SNI hostnames.
+It is a passive/metadata visualizer, not a wiretap: TLS payloads are never decrypted. The only thing it opens is a QUIC Initial packet, whose keys anyone can derive from the packet header, to read the HTTP/3 hostname. What you get is the shape of the traffic: endpoints, volume, protocols, DNS names, and TLS SNI hostnames.
 
 [日本語版 README](README.ja.md) · [TCP/IP primer](docs/tcp-ip-primer.md) · [How it works (network internals)](docs/how-it-works.md)
 
@@ -21,7 +21,7 @@ Detailed view keeps the raw devices, top flows, and DNS lookups:
 ## What you can see
 
 - **Devices**: every host on the LAN with IP, MAC, vendor (from the embedded IEEE OUI database), and up/down byte counts.
-- **Top flows**: source to destination, protocol, port, destination hostname (SNI), bytes, and packet counts.
+- **Top flows**: source to destination, protocol, port, destination hostname (SNI, including HTTP/3 over QUIC), bytes, and packet counts.
 - **DNS lookups**: which client resolved which name, and the answer.
 - **Throughput**: a live bandwidth graph of the last two minutes.
 - **New-device alerts**: a device that joins after wtfi3 has settled is flagged `NEW` on its card and counted in the header, so you notice an unfamiliar host appearing. The hosts already present at startup form the baseline and are not flagged.
