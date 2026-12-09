@@ -6,9 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-09
+
 ### Added
 
 - SNI hostnames for HTTP/3. wtfi3 decrypts QUIC v1 and v2 client Initial packets on UDP 443 (their keys come from the connection ID in the header, RFC 9001 section 5.2), reassembles a ClientHello split across several packets, and reads its server name. Only the CRYPTO frames are kept, in memory and for at most about 25 seconds; no application data is decrypted. Before this, UDP 443 flows had no hostname, so HTTP/3 traffic (YouTube, Google, Cloudflare, and others) showed up as bare IPs unless a DNS answer happened to match.
+
+### Changed
+
+- Release binaries are built with Go 1.26.12, the latest patch release. govulncheck reports nothing reachable on 1.26.11 either. The minimum Go version for building from source is unchanged.
 
 ## [0.9.0] - 2026-11-25
 
@@ -171,7 +177,8 @@ These features were merged after 0.5.0 and first shipped in this release. Given 
 - Optional packet dump to `.pcap` (`-w`) for analysis in Wireshark.
 - Dashboard internationalization: English default with a Japanese toggle.
 
-[Unreleased]: https://github.com/kanywst/wtfi3/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/kanywst/wtfi3/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/kanywst/wtfi3/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/kanywst/wtfi3/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/kanywst/wtfi3/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/kanywst/wtfi3/compare/v0.7.0...v0.7.1
