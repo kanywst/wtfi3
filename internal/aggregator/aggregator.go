@@ -422,7 +422,8 @@ func (s *State) wifiLoop(ctx context.Context) {
 	}
 }
 
-// EvictLoop drops flows idle for more than two minutes until ctx is canceled.
+// EvictLoop drops flows idle for more than two minutes, and QUIC handshakes
+// that never completed, until ctx is canceled.
 func (s *State) EvictLoop(ctx context.Context) {
 	// The WiFi lookup execs external tools that can block for their full
 	// timeouts (about 12s worst case on Linux), so it runs on its own goroutine
@@ -442,6 +443,7 @@ func (s *State) EvictLoop(ctx context.Context) {
 					delete(s.flows, k)
 				}
 			}
+			s.quic.Expire()
 			s.mu.Unlock()
 		}
 	}

@@ -230,4 +230,9 @@ func TestQUICSNIExpires(t *testing.T) {
 	if len(s.conns) != 1 {
 		t.Fatalf("tracking %d connections, want 1 (the stale one dropped)", len(s.conns))
 	}
+	now = now.Add(quicMaxAge + time.Second)
+	s.Expire()
+	if len(s.conns) != 0 {
+		t.Fatalf("tracking %d connections after Expire, want 0", len(s.conns))
+	}
 }

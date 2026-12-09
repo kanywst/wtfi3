@@ -172,7 +172,7 @@ func quicInitialCrypto(b []byte) (dcid []byte, frags []cryptoFrag, ok bool) {
 	if err != nil {
 		return nil, nil, false
 	}
-	// Only the CRYPTO frames survive; the rest of the plaintext is dropped here.
+	// Only copies of the CRYPTO frames survive; plain is dropped here.
 	return append([]byte(nil), dcid...), cryptoFrames(plain), true
 }
 
@@ -217,7 +217,8 @@ func cryptoFrames(p []byte) []cryptoFrag {
 				return out
 			}
 			p = p[n:]
-			out = append(out, cryptoFrag{off: off, data: p[:l]})
+			// Copy, so the rest of the decrypted packet is not kept alive.
+			out = append(out, cryptoFrag{off: off, data: append([]byte(nil), p[:l]...)})
 			p = p[l:]
 		case 0x1c: // CONNECTION_CLOSE
 			return out
@@ -279,12 +280,8 @@ func (q *QUICSNI) Feed(scope string, datagram []byte) string {
 	if !ok || len(frags) == 0 {
 		return ""
 	}
+	q.Expire()
 	now := q.now()
-	for k, c := range q.conns {
-		if now.Sub(c.added) > quicMaxAge {
-			delete(q.conns, k)
-		}
-	}
 	k := scope + "|" + string(dcid)
 	c := q.conns[k]
 	if c == nil {
@@ -342,6 +339,17 @@ func (c *quicConn) contiguous() []byte {
 		}
 	}
 	return out
+}
+
+// Expire drops handshakes older than quicMaxAge. Feed calls it; call it on a
+// timer too, so nothing outlives the limit by much when the capture goes quiet.
+func (q *QUICSNI) Expire() {
+	now := q.now()
+	for k, c := range q.conns {
+		if now.Sub(c.added) > quicMaxAge {
+			delete(q.conns, k)
+		}
+	}
 }
 
 func (q *QUICSNI) evictOldest() {
