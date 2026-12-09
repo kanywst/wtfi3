@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- SNI hostnames for HTTP/3. wtfi3 decrypts QUIC v1 and v2 client Initial packets on UDP 443 (their keys come from the connection ID in the header, RFC 9001 section 5.2), reassembles a ClientHello split across several packets, and reads its server name. Before this, UDP 443 flows had no hostname, so HTTP/3 traffic (YouTube, Google, Cloudflare, and others) showed up as bare IPs unless a DNS answer happened to match.
+
 ## [0.9.0] - 2026-11-25
 
 ### Added

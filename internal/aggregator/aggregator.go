@@ -114,6 +114,7 @@ type State struct {
 	lastTot uint64
 	series  []float64
 	start   time.Time
+	quic    *tlsmeta.QUICSNI
 }
 
 // New builds a State for the given host. spoof enables the MITM de-duplication
@@ -128,6 +129,7 @@ func New(self *netinfo.Self, spoof bool, version string) *State {
 		flows:   map[string]*Flow{},
 		spoofed: map[string]bool{},
 		start:   time.Now(),
+		quic:    tlsmeta.NewQUICSNI(),
 	}
 	for _, n := range self.Nets {
 		ln := lanNet{net: &net.IPNet{IP: n.IP.Mask(n.Mask), Mask: n.Mask}}
@@ -244,10 +246,11 @@ func (s *State) Consume(p gopacket.Packet) {
 
 	proto := "other"
 	var dport uint16
+	var udpPayload []byte
 	if tcp, ok := p.Layer(layers.LayerTypeTCP).(*layers.TCP); ok {
 		proto, dport = "tcp", uint16(tcp.DstPort)
 	} else if udp, ok := p.Layer(layers.LayerTypeUDP).(*layers.UDP); ok {
-		proto, dport = "udp", uint16(udp.DstPort)
+		proto, dport, udpPayload = "udp", uint16(udp.DstPort), udp.Payload
 	} else if _, ok := p.Layer(layers.LayerTypeICMPv4).(*layers.ICMPv4); ok {
 		proto = "icmp"
 	}
@@ -270,6 +273,13 @@ func (s *State) Consume(p gopacket.Packet) {
 			if sni := tlsmeta.SNI(app.Payload()); sni != "" {
 				f.SNI = sni
 			}
+		}
+	}
+	// HTTP/3: the ClientHello rides in QUIC Initial packets, which anyone can
+	// decrypt (their keys come from the connection ID in the header).
+	if proto == "udp" && dport == 443 && f.SNI == "" {
+		if sni := s.quic.Feed(fk, udpPayload); sni != "" {
+			f.SNI = sni
 		}
 	}
 }

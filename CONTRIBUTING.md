@@ -14,7 +14,7 @@ internal/capture         libpcap live/offline loop feeding a Consumer
 internal/aggregator      domain core: devices, flows, DNS, throughput, snapshot
 internal/spoof           ARP-spoof MITM, context-driven, reports into a Store
 internal/oui             embedded IEEE OUI vendor database
-internal/tlsmeta         TLS ClientHello SNI parser
+internal/tlsmeta         TLS and QUIC ClientHello SNI parser
 internal/web             *http.Server dashboard with graceful shutdown
 ```
 
