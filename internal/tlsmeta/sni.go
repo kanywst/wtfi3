@@ -17,7 +17,13 @@ func SNI(b []byte) string {
 	if 5+rec > len(b) {
 		rec = len(b) - 5 // tolerate truncated capture
 	}
-	p := b[5 : 5+rec]
+	return clientHelloSNI(b[5 : 5+rec])
+}
+
+// clientHelloSNI extracts the SNI host from a ClientHello handshake message
+// (type, 3-byte length, body) without the TLS record header. A message cut
+// short before the server_name extension yields "".
+func clientHelloSNI(p []byte) string {
 	// Handshake: type(1)=0x01 ClientHello, length(3)
 	if len(p) < 4 || p[0] != 0x01 {
 		return ""
