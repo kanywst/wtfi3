@@ -2,7 +2,7 @@ module wtfi3
 
 go 1.25.0
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require github.com/gopacket/gopacket v1.8.1
 
