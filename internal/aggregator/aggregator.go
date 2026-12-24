@@ -25,6 +25,7 @@ type Device struct {
 	IP        string    `json:"ip"`
 	MAC       string    `json:"mac"`
 	Vendor    string    `json:"vendor"`
+	Name      string    `json:"name,omitempty"` // what the device calls itself (mDNS or DHCP)
 	RxBytes   uint64    `json:"rx_bytes"`
 	TxBytes   uint64    `json:"tx_bytes"`
 	Packets   uint64    `json:"packets"`
@@ -106,6 +107,7 @@ type State struct {
 	version string
 	nets    []lanNet
 	arp     map[string]net.HardwareAddr
+	names   map[string]hostName // by MAC
 	devices map[string]*Device
 	flows   map[string]*Flow
 	dns     []DNSEntry
@@ -125,6 +127,7 @@ func New(self *netinfo.Self, spoof bool, version string) *State {
 		spoof:   spoof,
 		version: version,
 		arp:     map[string]net.HardwareAddr{},
+		names:   map[string]hostName{},
 		devices: map[string]*Device{},
 		flows:   map[string]*Flow{},
 		spoofed: map[string]bool{},
@@ -212,6 +215,13 @@ func (s *State) MarkSpoofed(ip net.IP) {
 // package's Consumer interface.
 func (s *State) Consume(p gopacket.Packet) {
 	eth, _ := p.Layer(layers.LayerTypeEthernet).(*layers.Ethernet)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// Before the spoof filter: names arrive in broadcast and multicast frames,
+	// which are never addressed to us at L2.
+	s.learnName(p, eth)
+
 	// In spoof mode a relayed packet is captured twice (target->us and us->gw).
 	// Count only the leg destined to us at L2 so bytes and flows are not doubled.
 	if s.spoof && eth != nil && !bytes.Equal(eth.DstMAC, s.self.MAC) {
@@ -228,8 +238,6 @@ func (s *State) Consume(p gopacket.Packet) {
 	}
 	size := uint64(len(p.Data()))
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.total += size
 
 	if eth != nil && s.isLANHost(srcIP) {
@@ -356,6 +364,7 @@ func (s *State) Snapshot() Snapshot {
 	}
 	for _, d := range s.devices {
 		d.New = s.isNewArrival(d)
+		d.Name = s.names[d.MAC].name
 		snap.Devices = append(snap.Devices, d)
 	}
 	sortByTotal(snap.Devices)

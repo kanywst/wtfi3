@@ -20,7 +20,7 @@ Detailed view keeps the raw devices, top flows, and DNS lookups:
 
 ## What you can see
 
-- **Devices**: every host on the LAN with IP, MAC, vendor (from the embedded IEEE OUI database), and up/down byte counts.
+- **Devices**: every host on the LAN with IP, MAC, the name it gives itself (`Living-Room-TV`, from mDNS or its DHCP request), vendor (from the embedded IEEE OUI database), and up/down byte counts. Names are broadcast, so they show up without `-spoof`, once the device announces itself or renews its lease.
 - **Top flows**: source to destination, protocol, port, destination hostname (SNI, including HTTP/3 over QUIC), bytes, and packet counts.
 - **DNS lookups**: which client resolved which name, and the answer.
 - **Throughput**: a live bandwidth graph of the last two minutes.
@@ -89,7 +89,7 @@ Then open <http://localhost:8080>. The header has two toggles: a view toggle and
   - A summary sentence and headline numbers: devices, current throughput, tracker companies, new devices.
   - A **live map** from devices to services and trackers. Line width is bytes so far, and a line animates while bytes are flowing. Hover a node to isolate its connections; click a device to jump to its card.
   - A **"what just happened" feed**: new devices, a device starting an activity, the first data sent to a tracker, throughput spikes. These events are also pinned on the throughput graph.
-  - A **card per device** with a device-type icon (guessed from the vendor and traffic; click it to correct), live up/down rate, a tracker badge (green 0, amber 1 to 4, red 5 or more), a one-minute activity timeline, and service chips. Give a device a nickname with ✎.
+  - A **card per device** with a device-type icon (guessed from the name, vendor and traffic; click it to correct), live up/down rate, a tracker badge (green 0, amber 1 to 4, red 5 or more), a one-minute activity timeline, and service chips. Give a device a nickname with ✎.
 - **Detailed view** shows the raw devices, top flows, and DNS tables.
 
 The dashboard listens on `127.0.0.1` only, because it shows every device's DNS names and destinations without a password. While it is bound to loopback, requests whose `Host` header is not `localhost`, `127.0.0.1`, or `::1` are refused, so a web page cannot read it through DNS rebinding. To open it from another machine, prefer an SSH tunnel (`ssh -L 8080:127.0.0.1:8080 <host>`). `-listen 0.0.0.0:8080` exposes it to everyone who can reach the host, and wtfi3 logs a warning when you do.
