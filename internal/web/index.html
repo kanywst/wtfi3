@@ -561,7 +561,8 @@ function guessType(d, selfIP, gw){
   if(d.ip===gw) return "router";
   if(d.ip===selfIP) return "laptop";
   const v=(d.vendor||"").toLowerCase(), h=d.hostname||"";
-  if(/iphone|ipad|android|pixel|galaxy/i.test(h)) return "phone";
+  if(/ipad/i.test(h)) return "tablet";
+  if(/iphone/i.test(h)) return "phone";
   if(/macbook|laptop/i.test(h)) return "laptop";
   const has=c=>d.cats[c] && d.cats[c].bytes>0;
   const iot=Object.values(d.trackers).some(t=>t.kind==="iot");
@@ -575,6 +576,7 @@ function guessType(d, selfIP, gw){
   if(/tp-link/.test(v)) return iot?"iot":"router";
   if(/ubiquiti|netgear|buffalo|nec platforms|cisco|juniper|aruba|mikrotik|eero|linksys/.test(v)) return "router";
   if(Object.keys(d.trackers).some(l=>/\bTV\b/.test(l))) return "tv";
+  if(/android|pixel|galaxy/i.test(h)) return "phone";
   if(/samsung/.test(v)) return has("video")&&!has("social")?"tv":"phone";
   if(iot) return "iot";
   if(v.startsWith("randomized")||isLocalMAC(d.mac)) return "phone";

@@ -107,7 +107,7 @@ type State struct {
 	version string
 	nets    []lanNet
 	arp     map[string]net.HardwareAddr
-	names   map[string]hostName // by MAC
+	names   map[string]hostName // by IP (mDNS) or MAC (DHCP)
 	devices map[string]*Device
 	flows   map[string]*Flow
 	dns     []DNSEntry
@@ -363,13 +363,15 @@ func (s *State) Snapshot() Snapshot {
 		}
 	}
 	for _, d := range s.devices {
-		d.New = s.isNewArrival(d)
-		d.Name = s.names[d.MAC].name
-		snap.Devices = append(snap.Devices, d)
+		c := *d // the caller reads the snapshot after s.mu is released
+		c.New = s.isNewArrival(d)
+		c.Name = s.nameOf(d)
+		snap.Devices = append(snap.Devices, &c)
 	}
 	sortByTotal(snap.Devices)
 	for _, f := range s.flows {
-		snap.Flows = append(snap.Flows, f)
+		c := *f
+		snap.Flows = append(snap.Flows, &c)
 	}
 	sortByBytes(snap.Flows)
 	if len(snap.Flows) > 200 {

@@ -20,7 +20,7 @@ Detailed view keeps the raw devices, top flows, and DNS lookups:
 
 ## What you can see
 
-- **Devices**: every host on the LAN with IP, MAC, the name it gives itself (`Living-Room-TV`, from mDNS or its DHCP request), vendor (from the embedded IEEE OUI database), and up/down byte counts. Names are broadcast, so they show up without `-spoof`, once the device announces itself or renews its lease.
+- **Devices**: every host on the LAN with IP, MAC, the name it gives itself (`Living-Room-TV`, from mDNS or its DHCP request), vendor (from the embedded IEEE OUI database), and up/down byte counts. Names show up without `-spoof`, once the device announces itself or joins the network.
 - **Top flows**: source to destination, protocol, port, destination hostname (SNI, including HTTP/3 over QUIC), bytes, and packet counts.
 - **DNS lookups**: which client resolved which name, and the answer.
 - **Throughput**: a live bandwidth graph of the last two minutes.

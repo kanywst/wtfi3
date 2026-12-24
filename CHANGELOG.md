@@ -8,7 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Device names. A device's card, the detailed table and `-json` (`name`) show what it calls itself, taken from its mDNS announcement or the host name in its DHCP request. Both are broadcast or multicast, so names appear without `-spoof`. A nickname you set still wins.
+- Device names. A device's card, the detailed table and `-json` (`name`) show what it calls itself, taken from its mDNS announcement or the host name in its DHCP request. Names appear without `-spoof`, once the device announces itself or joins the network. A nickname you set still wins.
+
+### Fixed
+
+- Data race between two dashboard connections: a snapshot shared its devices and flows with the live state while it was being encoded.
 
 ## [0.10.0] - 2026-12-09
 

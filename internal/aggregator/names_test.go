@@ -48,10 +48,15 @@ func dhcpRequest(t *testing.T, srcMAC, client net.HardwareAddr, name string) gop
 
 func mdnsResponse(t *testing.T, name string, addr net.IP, ttl uint32) gopacket.Packet {
 	t.Helper()
+	return mdnsFrom(t, phoneIP4, name, addr, ttl)
+}
+
+func mdnsFrom(t *testing.T, src net.IP, name string, addr net.IP, ttl uint32) gopacket.Packet {
+	t.Helper()
 	d := &layers.DNS{QR: true, AA: true, Answers: []layers.DNSResourceRecord{
 		{Name: []byte(name), Type: layers.DNSTypeA, Class: layers.DNSClassIN | 0x8000, TTL: ttl, IP: addr},
 	}}
-	return udpPkt(t, phoneMAC, mdnsMAC, phoneIP4, net.IPv4(224, 0, 0, 251).To4(), mdnsPort, mdnsPort, d)
+	return udpPkt(t, phoneMAC, mdnsMAC, src, net.IPv4(224, 0, 0, 251).To4(), mdnsPort, mdnsPort, d)
 }
 
 // nameAfter feeds pkts and then ordinary traffic from the phone, and returns
@@ -94,6 +99,10 @@ func TestDeviceNames(t *testing.T) {
 		{"mdns goodbye", []gopacket.Packet{mdnsResponse(t, "tv.local", phoneIP4, 0)}, ""},
 		{"mdns outside .local", []gopacket.Packet{mdns("example.com")}, ""},
 		{"mdns WebRTC candidate", []gopacket.Packet{mdns("0b6f3c1e-8d2a-4c57-9f10-2f4b7c9d1e35.local")}, ""},
+		{"mdns random Android name", []gopacket.Packet{dhcp("Pixel-9"), mdns("Android_3f2a9c0e7b1d4e6f8a5b2c1d0e9f8a7b.local")}, "Pixel-9"},
+		{"mdns bare Android name", []gopacket.Packet{mdns("Android.local")}, ""},
+		{"mdns Android name with a counter", []gopacket.Packet{mdns("Android-2.local")}, ""},
+		{"mdns name that only starts with Android", []gopacket.Packet{mdns("android-tv-box.local")}, "android-tv-box"},
 		{"mdns beats an earlier dhcp name", []gopacket.Packet{dhcp("iPhone"), mdns("Alices-iPhone.local")}, "Alices-iPhone"},
 		{"mdns beats a later dhcp name", []gopacket.Packet{mdns("Alices-iPhone.local"), dhcp("iPhone")}, "Alices-iPhone"},
 		{"a rename is picked up", []gopacket.Packet{mdns("old.local"), mdns("new.local")}, "new"},
@@ -117,15 +126,43 @@ func TestDeviceNames(t *testing.T) {
 func TestNameTableIsBounded(t *testing.T) {
 	st := New(&netinfo.Self{Name: "en0"}, false, "test")
 	for i := range maxNames + 10 {
-		mac := net.HardwareAddr{0x02, 0, 0, 0, byte(i >> 8), byte(i)}
-		st.setName(mac, fmt.Sprintf("host-%d", i), false)
+		st.setName(fmt.Sprintf("mac-%d", i), fmt.Sprintf("host-%d", i), false)
 	}
 	if len(st.names) != maxNames {
 		t.Fatalf("names = %d, want %d", len(st.names), maxNames)
 	}
 	// A known device can still be renamed when the table is full.
-	st.setName(net.HardwareAddr{0x02, 0, 0, 0, 0, 1}, "renamed", true)
-	if got := st.names["02:00:00:00:00:01"].name; got != "renamed" {
+	st.setName("mac-1", "renamed", true)
+	if got := st.names["mac-1"].name; got != "renamed" {
 		t.Fatalf("name = %q, want renamed", got)
+	}
+}
+
+// Devices behind a Wi-Fi repeater, or a bridged VM, share one MAC.
+func TestNamesOfDevicesSharingAMAC(t *testing.T) {
+	st := New(testSelf(), false, "test")
+	vm := net.IPv4(192, 168, 0, 50).To4()
+	st.Consume(mdnsFrom(t, phoneIP4, "laptop.local", phoneIP4, 120))
+	st.Consume(mdnsFrom(t, vm, "ubuntu-vm.local", vm, 120))
+	got := map[string]string{}
+	for _, d := range st.Snapshot().Devices {
+		got[d.IP] = d.Name
+	}
+	if got["192.168.0.20"] != "laptop" || got["192.168.0.50"] != "ubuntu-vm" {
+		t.Fatalf("names = %v", got)
+	}
+}
+
+// The HTTP handlers encode a snapshot after the lock is gone, so it must not
+// change under them. Run with -race to see more than the values.
+func TestSnapshotDoesNotShareState(t *testing.T) {
+	st := New(testSelf(), false, "test")
+	st.Consume(mdnsResponse(t, "old.local", phoneIP4, 120))
+	snap := st.Snapshot()
+	packets := snap.Flows[0].Packets
+	st.Consume(mdnsResponse(t, "new.local", phoneIP4, 120))
+	st.Snapshot()
+	if snap.Devices[0].Name != "old" || snap.Devices[0].Packets != 1 || snap.Flows[0].Packets != packets {
+		t.Fatalf("snapshot changed: %+v %+v", snap.Devices[0], snap.Flows[0])
 	}
 }
