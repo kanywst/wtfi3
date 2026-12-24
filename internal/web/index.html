@@ -319,13 +319,13 @@ const I18N = {
     unknown_dev:"Unknown device", this_dev:"This computer", router:"Router",
     quiet:"quiet, no recognizable services yet", idle:"idle", now:"now",
     rename:"rename", rename_prompt:"Name for this device (leave blank to clear):",
-    guessed:"guessed from vendor and traffic; click to change",
+    guessed:"guessed from name, vendor and traffic; click to change",
     g_none:"0 trackers", g_one:"1 tracker", g_many:"{n} trackers",
     trk_h:"Phones home to", trk_h_dns:"Looked up (no traffic seen)",
     tracker_help:"Third-party analytics, ad, attribution, crash, and IoT-telemetry endpoints this device contacted, named by operator from DNS/SNI. Byte counts are what the device sent (↑). Faded chips were only resolved by DNS, not confirmed by traffic. TLS content is never decrypted.",
     dns_only:"DNS only", sent:"{v} sent",
     lookups:"DNS lookups", flows:"Top flows",
-    th_ip:"IP", th_vendor:"vendor", th_mac:"MAC", th_up:"up", th_down:"down",
+    th_ip:"IP", th_vendor:"name / vendor", th_mac:"MAC", th_up:"up", th_down:"down",
     th_client:"client", th_name:"name", th_type:"type", th_answer:"answer",
     th_src:"source", th_dst:"destination", th_proto:"proto", th_port:"port",
     th_sni:"hostname (SNI)", th_bytes:"bytes", th_pkts:"pkts",
@@ -377,13 +377,13 @@ const I18N = {
     unknown_dev:"不明なデバイス", this_dev:"このコンピュータ", router:"ルーター",
     quiet:"目立った通信なし", idle:"待機", now:"いま",
     rename:"名前", rename_prompt:"この端末の名前（空欄で解除）:",
-    guessed:"メーカーと通信内容からの推測。クリックで変更",
+    guessed:"名前・メーカー・通信内容からの推測。クリックで変更",
     g_none:"トラッカー 0", g_one:"トラッカー 1", g_many:"トラッカー {n}",
     trk_h:"送信先トラッカー", trk_h_dns:"名前解決のみ（通信は未観測）",
     tracker_help:"この端末が接続したサードパーティの解析・広告・アトリビューション・クラッシュ・IoT テレメトリのエンドポイント。DNS/SNI から運営者名で表示。バイト数は端末が送った量（↑）。薄いものは名前解決のみで通信は未確認。TLS の中身は復号しません。",
     dns_only:"名前解決のみ", sent:"{v} 送信",
     lookups:"DNS名前解決", flows:"フロー上位",
-    th_ip:"IP", th_vendor:"メーカー", th_mac:"MAC", th_up:"上り", th_down:"下り",
+    th_ip:"IP", th_vendor:"名前 / メーカー", th_mac:"MAC", th_up:"上り", th_down:"下り",
     th_client:"端末", th_name:"名前", th_type:"種別", th_answer:"応答",
     th_src:"送信元", th_dst:"宛先", th_proto:"プロトコル", th_port:"ポート",
     th_sni:"ホスト名 (SNI)", th_bytes:"バイト", th_pkts:"パケット",
@@ -555,12 +555,14 @@ const ICON = {
 const svgIcon = t => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[t]||ICON.unknown}</svg>`;
 const isLocalMAC = mac => /^[0-9a-f]{2}:/i.test(mac||"") && (parseInt(mac.slice(0,2),16) & 2) !== 0;
 
-// guessType infers a coarse device type from the OUI vendor and what the device
+// guessType infers a coarse device type from its name, the OUI vendor and what the device
 // talks to. It is a guess; the user can override it from the card.
 function guessType(d, selfIP, gw){
   if(d.ip===gw) return "router";
   if(d.ip===selfIP) return "laptop";
-  const v=(d.vendor||"").toLowerCase();
+  const v=(d.vendor||"").toLowerCase(), h=d.hostname||"";
+  if(/iphone|ipad|android|pixel|galaxy/i.test(h)) return "phone";
+  if(/macbook|laptop/i.test(h)) return "laptop";
   const has=c=>d.cats[c] && d.cats[c].bytes>0;
   const iot=Object.values(d.trackers).some(t=>t.kind==="iot");
   if(/espressif|tuya|shelly|sonoff|itead|signify|philips light|lifx|broadlink|meross|switchbot|belkin|ecobee|nest labs/.test(v)) return "iot";
@@ -618,6 +620,7 @@ const HIST_MAX = 60;
 function baseName(d, selfIP, gw){
   if(d.ip===selfIP) return T().this_dev;
   if(d.ip===gw) return T().router;
+  if(d.hostname) return d.hostname;
   return d.vendor && !d.vendor.startsWith("randomized") && !/^[0-9a-f:]+$/i.test(d.vendor) ? d.vendor : T().unknown_dev;
 }
 function storeSet(obj, key, val, name){ if(val) obj[key]=val; else delete obj[key]; save(name, obj); }
@@ -629,7 +632,7 @@ function buildModel(s){
   const selfIP=s.self_ip, gw=s.gateway, now=Date.now();
   const devs={}, nodes={}, edges={};
   (s.devices||[]).forEach(d=>{
-    devs[d.ip]={ip:d.ip, mac:d.mac||"", vendor:d.vendor||"", tx:d.tx_bytes||0, rx:d.rx_bytes||0, isnew:!!d.new,
+    devs[d.ip]={ip:d.ip, mac:d.mac||"", vendor:d.vendor||"", hostname:d.name||"", tx:d.tx_bytes||0, rx:d.rx_bytes||0, isnew:!!d.new,
       services:{}, cats:{}, trackers:{}};
   });
   // moved is the bytes this flow carried since the previous tick. The snapshot
@@ -1056,7 +1059,7 @@ function renderDetailed(s){
   const t=T(), devs=s.devices||[]; el("ndev").textContent=devs.length;
   el("devs").innerHTML = devs.length? devs.map(d=>`<tr>
     <td class="host mono">${esc(d.ip)||"?"}${d.new?` <span class="newbadge">${t.new_badge}</span>`:""}</td>
-    <td>${esc(d.vendor)}</td><td class="mut mono">${esc(d.mac)}</td>
+    <td>${d.name?`${esc(d.name)}<br><small class="mut">${esc(d.vendor)}</small>`:esc(d.vendor)}</td><td class="mut mono">${esc(d.mac)}</td>
     <td class="num tx">${fmtB(d.tx_bytes)}</td><td class="num rx">${fmtB(d.rx_bytes)}</td></tr>`).join("")
     : `<tr><td colspan=5 class=empty>${t.none_dev}</td></tr>`;
   const flows=s.flows||[]; el("nflow").textContent=flows.length;

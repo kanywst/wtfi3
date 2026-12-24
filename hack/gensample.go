@@ -106,6 +106,21 @@ func dnsResp(srcMAC, dstMAC net.HardwareAddr, srcIP, dstIP net.IP, name, answer 
 	return buf.Bytes()
 }
 
+// mdnsAnnounce is a device announcing its own name to the LAN.
+func mdnsAnnounce(srcMAC net.HardwareAddr, srcIP net.IP, name string) []byte {
+	eth := &layers.Ethernet{SrcMAC: srcMAC, DstMAC: net.HardwareAddr{0x01, 0x00, 0x5e, 0x00, 0x00, 0xfb}, EthernetType: layers.EthernetTypeIPv4}
+	ip := &layers.IPv4{Version: 4, IHL: 5, TTL: 255, Protocol: layers.IPProtocolUDP, SrcIP: srcIP, DstIP: net.IPv4(224, 0, 0, 251)}
+	udp := &layers.UDP{SrcPort: 5353, DstPort: 5353}
+	udp.SetNetworkLayerForChecksum(ip)
+	dns := &layers.DNS{QR: true, AA: true, Answers: []layers.DNSResourceRecord{
+		{Name: []byte(name), Type: layers.DNSTypeA, Class: layers.DNSClassIN, TTL: 120, IP: srcIP.To4()},
+	}}
+	buf := gopacket.NewSerializeBuffer()
+	gopacket.SerializeLayers(buf, gopacket.SerializeOptions{FixLengths: true, ComputeChecksums: true},
+		eth, ip, udp, dns)
+	return buf.Bytes()
+}
+
 func main() {
 	out := "sample.pcap"
 	if len(os.Args) > 1 {
@@ -135,6 +150,7 @@ func main() {
 		udpPkt(phone, me, phoneIP, net.IPv4(93, 184, 215, 14), 443, quicInitial()), // HTTP/3
 		dnsResp(gw, me, router, phoneIP, "www.youtube.com", "142.250.196.142"),
 		dnsResp(gw, me, router, tvIP, "api.netflix.com", "44.242.61.10"),
+		mdnsAnnounce(tv, tvIP, "Living-Room-TV.local"),
 	}
 	ts := time.Now()
 	for i, b := range pkts {

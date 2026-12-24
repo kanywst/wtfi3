@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Device names. A device's card, the detailed table and `-json` (`name`) show what it calls itself, taken from its mDNS announcement or the host name in its DHCP request. Both are broadcast or multicast, so names appear without `-spoof`. A nickname you set still wins.
+
 ## [0.10.0] - 2026-12-09
 
 ### Added
