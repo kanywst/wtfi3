@@ -126,13 +126,13 @@ func TestDeviceNames(t *testing.T) {
 func TestNameTableIsBounded(t *testing.T) {
 	st := New(&netinfo.Self{Name: "en0"}, false, "test")
 	for i := range maxNames + 10 {
-		st.setName(fmt.Sprintf("mac-%d", i), fmt.Sprintf("host-%d", i), false)
+		st.setName(fmt.Sprintf("mac-%d", i), "", fmt.Sprintf("host-%d", i), false)
 	}
 	if len(st.names) != maxNames {
 		t.Fatalf("names = %d, want %d", len(st.names), maxNames)
 	}
 	// A known device can still be renamed when the table is full.
-	st.setName("mac-1", "renamed", true)
+	st.setName("mac-1", "", "renamed", true)
 	if got := st.names["mac-1"].name; got != "renamed" {
 		t.Fatalf("name = %q, want renamed", got)
 	}
@@ -150,6 +150,29 @@ func TestNamesOfDevicesSharingAMAC(t *testing.T) {
 	}
 	if got["192.168.0.20"] != "laptop" || got["192.168.0.50"] != "ubuntu-vm" {
 		t.Fatalf("names = %v", got)
+	}
+}
+
+// DHCP can hand an address to another device, which must not inherit the name.
+func TestNameDoesNotOutliveTheLease(t *testing.T) {
+	next := net.HardwareAddr{0x02, 0, 0, 0, 0, 0x09}
+	for _, name := range []string{"pixel-9", ""} {
+		for _, spoof := range []bool{false, true} {
+			self := testSelf()
+			st := New(self, spoof, "test")
+			out := net.IPv4(93, 184, 216, 34).To4()
+			st.Consume(dhcpRequest(t, phoneMAC, phoneMAC, "iPhone"))
+			st.Consume(mdnsResponse(t, "laptop.local", phoneIP4, 120))
+			st.Consume(synthPkt(t, phoneMAC, self.MAC, phoneIP4, out, 443, []byte("x")))
+			if got := st.Snapshot().Devices[0].Name; got != "laptop" {
+				t.Fatalf("spoof=%v: name = %q, want laptop", spoof, got)
+			}
+			st.Consume(dhcpRequest(t, next, next, name))
+			st.Consume(synthPkt(t, next, self.MAC, phoneIP4, out, 443, []byte("x")))
+			if d := st.Snapshot().Devices[0]; d.Name != name || d.MAC != next.String() {
+				t.Errorf("spoof=%v: got %q at %s, want %q at %s", spoof, d.Name, d.MAC, name, next)
+			}
+		}
 	}
 }
 

@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A device row keeps up when DHCP gives its IP address to another device: the MAC address and vendor used to stay those of the first one seen.
 - Data race between two dashboard connections: a snapshot shared its devices and flows with the live state while it was being encoded.
 
 ## [0.10.0] - 2026-12-09

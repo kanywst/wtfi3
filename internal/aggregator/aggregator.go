@@ -247,6 +247,9 @@ func (s *State) Consume(p gopacket.Packet) {
 	}
 	if s.isLANHost(srcIP) {
 		s.touchDevice(srcIP, size, true)
+		if eth != nil {
+			s.devices[srcIP.String()].setMAC(eth.SrcMAC.String())
+		}
 	}
 	if s.isLANHost(dstIP) {
 		s.touchDevice(dstIP, size, false)
@@ -292,6 +295,15 @@ func (s *State) Consume(p gopacket.Packet) {
 	}
 }
 
+// setMAC follows the device that holds the row's IP address now, which changes
+// when DHCP gives the address to another one.
+func (d *Device) setMAC(mac string) {
+	if d.MAC != mac {
+		d.MAC = mac
+		d.Vendor = oui.Lookup(mac)
+	}
+}
+
 // touchDevice updates a LAN device keyed by IP. Caller holds s.mu.
 func (s *State) touchDevice(ip net.IP, size uint64, isSrc bool) {
 	key := ip.String()
@@ -302,8 +314,7 @@ func (s *State) touchDevice(ip net.IP, size uint64, isSrc bool) {
 	}
 	if d.MAC == "" {
 		if mac, ok := s.arp[key]; ok {
-			d.MAC = mac.String()
-			d.Vendor = oui.Lookup(d.MAC)
+			d.setMAC(mac.String())
 		}
 	}
 	d.Packets++

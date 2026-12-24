@@ -21,9 +21,11 @@ const (
 	maxNameLen = 63
 )
 
-// hostName is what a device calls itself, and where it said so.
+// hostName is what a device calls itself, where it said so, and the MAC address
+// that said it.
 type hostName struct {
 	name string
+	mac  string
 	mdns bool
 }
 
@@ -53,18 +55,20 @@ func (s *State) learnName(p gopacket.Packet, eth *layers.Ethernet) {
 	switch {
 	case udp.DstPort == 67:
 		if dhcp, ok := p.Layer(layers.LayerTypeDHCPv4).(*layers.DHCPv4); ok {
-			s.setName(eth.SrcMAC.String(), dhcpName(dhcp, eth.SrcMAC), false)
+			mac := eth.SrcMAC.String()
+			s.setName(mac, mac, dhcpName(dhcp, eth.SrcMAC), false)
 		}
 	case udp.SrcPort == mdnsPort:
 		// gopacket decodes port 53 as DNS, but not 5353.
 		var dns layers.DNS
 		if dns.DecodeFromBytes(udp.Payload, gopacket.NilDecodeFeedback) == nil && dns.QR {
 			src := srcIPOf(p)
-			key := eth.SrcMAC.String()
+			mac := eth.SrcMAC.String()
+			key := mac
 			if s.isLANHost(src) {
 				key = src.String()
 			}
-			s.setName(key, mdnsName(&dns, src), true)
+			s.setName(key, mac, mdnsName(&dns, src), true)
 		}
 	}
 }
@@ -133,9 +137,9 @@ func cleanName(name string) string {
 	return name
 }
 
-// setName stores a name under a MAC or an IP address. An mDNS name is usually
+// setName stores a name that mac announced under a MAC or an IP address. An mDNS name is usually
 // more specific than a DHCP one (often just "iPhone"), which never replaces it.
-func (s *State) setName(key, name string, mdns bool) {
+func (s *State) setName(key, mac, name string, mdns bool) {
 	if name == "" {
 		return
 	}
@@ -143,12 +147,14 @@ func (s *State) setName(key, name string, mdns bool) {
 	if (known && old.mdns && !mdns) || (!known && len(s.names) >= maxNames) {
 		return
 	}
-	s.names[key] = hostName{name: name, mdns: mdns}
+	s.names[key] = hostName{name: name, mac: mac, mdns: mdns}
 }
 
-// nameOf is the name to show for a device. Caller holds s.mu.
+// nameOf is the name to show for a device. A name kept under its IP address
+// counts only while the MAC that announced it still holds the address: DHCP can
+// hand the address to another device. Caller holds s.mu.
 func (s *State) nameOf(d *Device) string {
-	if n, ok := s.names[d.IP]; ok {
+	if n, ok := s.names[d.IP]; ok && n.mac == d.MAC {
 		return n.name
 	}
 	return s.names[d.MAC].name
