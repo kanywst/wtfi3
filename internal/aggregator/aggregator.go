@@ -247,7 +247,7 @@ func (s *State) Consume(p gopacket.Packet) {
 	}
 	if s.isLANHost(srcIP) {
 		s.touchDevice(srcIP, size, true)
-		if eth != nil {
+		if eth != nil && !s.forwards(eth.SrcMAC) {
 			s.devices[srcIP.String()].setMAC(eth.SrcMAC.String())
 		}
 	}
@@ -302,6 +302,13 @@ func (d *Device) setMAC(mac string) {
 		d.MAC = mac
 		d.Vendor = oui.Lookup(mac)
 	}
+}
+
+// forwards reports whether mac is ours or the gateway's. Their frames can carry
+// another host's IP address (hairpinned or relayed traffic), so they do not
+// show who holds it. Caller holds s.mu.
+func (s *State) forwards(mac net.HardwareAddr) bool {
+	return bytes.Equal(mac, s.self.MAC) || bytes.Equal(mac, s.arp[s.self.Gateway.String()])
 }
 
 // touchDevice updates a LAN device keyed by IP. Caller holds s.mu.
@@ -381,12 +388,15 @@ func (s *State) Snapshot() Snapshot {
 	}
 	sortByTotal(snap.Devices)
 	for _, f := range s.flows {
-		c := *f
-		snap.Flows = append(snap.Flows, &c)
+		snap.Flows = append(snap.Flows, f)
 	}
 	sortByBytes(snap.Flows)
 	if len(snap.Flows) > 200 {
 		snap.Flows = snap.Flows[:200]
+	}
+	for i, f := range snap.Flows {
+		c := *f
+		snap.Flows[i] = &c
 	}
 	for i := len(s.dns) - 1; i >= 0 && len(snap.DNS) < 100; i-- {
 		snap.DNS = append(snap.DNS, s.dns[i])

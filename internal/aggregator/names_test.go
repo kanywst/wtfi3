@@ -176,6 +176,32 @@ func TestNameDoesNotOutliveTheLease(t *testing.T) {
 	}
 }
 
+// The gateway can send a LAN host's packets on to another one. Those frames
+// carry its MAC, which must not take over the host's row.
+func TestForwardedFrameKeepsTheRow(t *testing.T) {
+	self := testSelf()
+	self.Gateway = net.IPv4(192, 168, 0, 1).To4()
+	gwMAC := net.HardwareAddr{0x02, 0, 0, 0, 0, 0x01}
+	st := New(self, false, "test")
+	st.SetARP(self.Gateway, gwMAC)
+	st.Consume(mdnsResponse(t, "laptop.local", phoneIP4, 120))
+	for _, from := range []net.HardwareAddr{gwMAC, self.MAC} {
+		st.Consume(synthPkt(t, from, self.MAC, phoneIP4, self.IP, 443, []byte("x")))
+		if d := deviceAt(st, phoneIP4); d == nil || d.Name != "laptop" || d.MAC != phoneMAC.String() {
+			t.Errorf("after a frame from %s: %+v", from, d)
+		}
+	}
+}
+
+func deviceAt(st *State, ip net.IP) *Device {
+	for _, d := range st.Snapshot().Devices {
+		if d.IP == ip.String() {
+			return d
+		}
+	}
+	return nil
+}
+
 // The HTTP handlers encode a snapshot after the lock is gone, so it must not
 // change under them. Run with -race to see more than the values.
 func TestSnapshotDoesNotShareState(t *testing.T) {
