@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-26
+
 ### Added
 
 - Device names. A device's card, the detailed table and `-json` (`name`) show what it calls itself, taken from its mDNS announcement or the host name in its DHCP request. Names appear without `-spoof`, once the device announces itself or joins the network. A nickname you set still wins.
@@ -186,7 +188,8 @@ These features were merged after 0.5.0 and first shipped in this release. Given 
 - Optional packet dump to `.pcap` (`-w`) for analysis in Wireshark.
 - Dashboard internationalization: English default with a Japanese toggle.
 
-[Unreleased]: https://github.com/kanywst/wtfi3/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/kanywst/wtfi3/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/kanywst/wtfi3/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/kanywst/wtfi3/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/kanywst/wtfi3/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/kanywst/wtfi3/compare/v0.7.1...v0.8.0
