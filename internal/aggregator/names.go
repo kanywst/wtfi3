@@ -21,21 +21,29 @@ const (
 	maxNameLen = 63
 )
 
-// hostName is what a device calls itself, and where it said so.
+// hostName is what a device calls itself, where it said so, and the MAC address
+// that said it.
 type hostName struct {
 	name string
+	mac  string
 	mdns bool
 }
 
-// Browsers hide a page's local IP behind a throwaway <uuid>.local name for
-// WebRTC. It is announced like a real host name but says nothing about the
-// device.
-var uuidName = regexp.MustCompile(`(?i)^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
+// throwawayName matches names that are announced like a real host name but say
+// nothing about the device: the <uuid>.local a browser makes up to hide a
+// page's local IP from WebRTC, and Android's "Android" or "Android_<uuid>",
+// which is new every time the interface comes up.
+var throwawayName = regexp.MustCompile(`(?i)^([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|android(_[0-9a-f]{32}|-\d+)?)$`)
 
 // learnName records the name a device gives itself in a DHCP request or an
-// mDNS announcement. Both are broadcast or multicast, so this works without
-// -spoof. Names are keyed by MAC because a DHCP client has no IP address yet.
-// Caller holds s.mu.
+// mDNS announcement. Announcements are multicast, and a client joining the
+// network broadcasts its request, so this works without -spoof. Caller holds
+// s.mu.
+//
+// A DHCP client has no IP address yet, so its name is keyed by MAC. An mDNS
+// name is keyed by the IP it was checked against, because devices behind a
+// Wi-Fi repeater share a MAC. A link-local source is not a device row of its
+// own, so that one falls back to the MAC.
 func (s *State) learnName(p gopacket.Packet, eth *layers.Ethernet) {
 	if eth == nil {
 		return
@@ -47,13 +55,20 @@ func (s *State) learnName(p gopacket.Packet, eth *layers.Ethernet) {
 	switch {
 	case udp.DstPort == 67:
 		if dhcp, ok := p.Layer(layers.LayerTypeDHCPv4).(*layers.DHCPv4); ok {
-			s.setName(eth.SrcMAC, dhcpName(dhcp, eth.SrcMAC), false)
+			mac := eth.SrcMAC.String()
+			s.setName(mac, mac, dhcpName(dhcp, eth.SrcMAC), false)
 		}
 	case udp.SrcPort == mdnsPort:
 		// gopacket decodes port 53 as DNS, but not 5353.
 		var dns layers.DNS
 		if dns.DecodeFromBytes(udp.Payload, gopacket.NilDecodeFeedback) == nil && dns.QR {
-			s.setName(eth.SrcMAC, mdnsName(&dns, srcIPOf(p)), true)
+			src := srcIPOf(p)
+			mac := eth.SrcMAC.String()
+			key := mac
+			if s.isLANHost(src) {
+				key = src.String()
+			}
+			s.setName(key, mac, mdnsName(&dns, src), true)
 		}
 	}
 }
@@ -89,7 +104,7 @@ func mdnsName(dns *layers.DNS, src net.IP) string {
 			if i <= 0 || !strings.EqualFold(full[i:], ".local") {
 				continue
 			}
-			if name := cleanName(full[:i]); name != "" && !uuidName.MatchString(name) {
+			if name := cleanName(full[:i]); name != "" && !throwawayName.MatchString(name) {
 				return name
 			}
 		}
@@ -122,16 +137,25 @@ func cleanName(name string) string {
 	return name
 }
 
-// setName stores a name. An mDNS name is the one the owner set on the device,
-// so a DHCP name (often just "iPhone") never replaces it.
-func (s *State) setName(mac net.HardwareAddr, name string, mdns bool) {
-	if name == "" || len(mac) != 6 {
+// setName stores a name that mac announced under a MAC or an IP address. An mDNS name is usually
+// more specific than a DHCP one (often just "iPhone"), which never replaces it.
+func (s *State) setName(key, mac, name string, mdns bool) {
+	if name == "" {
 		return
 	}
-	key := mac.String()
 	old, known := s.names[key]
 	if (known && old.mdns && !mdns) || (!known && len(s.names) >= maxNames) {
 		return
 	}
-	s.names[key] = hostName{name: name, mdns: mdns}
+	s.names[key] = hostName{name: name, mac: mac, mdns: mdns}
+}
+
+// nameOf is the name to show for a device. A name kept under its IP address
+// counts only while the MAC that announced it still holds the address: DHCP can
+// hand the address to another device. Caller holds s.mu.
+func (s *State) nameOf(d *Device) string {
+	if n, ok := s.names[d.IP]; ok && n.mac == d.MAC {
+		return n.name
+	}
+	return s.names[d.MAC].name
 }

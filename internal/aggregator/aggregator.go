@@ -107,7 +107,7 @@ type State struct {
 	version string
 	nets    []lanNet
 	arp     map[string]net.HardwareAddr
-	names   map[string]hostName // by MAC
+	names   map[string]hostName // by IP (mDNS) or MAC (DHCP)
 	devices map[string]*Device
 	flows   map[string]*Flow
 	dns     []DNSEntry
@@ -247,6 +247,9 @@ func (s *State) Consume(p gopacket.Packet) {
 	}
 	if s.isLANHost(srcIP) {
 		s.touchDevice(srcIP, size, true)
+		if eth != nil && !s.forwards(eth.SrcMAC) {
+			s.devices[srcIP.String()].setMAC(eth.SrcMAC.String())
+		}
 	}
 	if s.isLANHost(dstIP) {
 		s.touchDevice(dstIP, size, false)
@@ -292,6 +295,22 @@ func (s *State) Consume(p gopacket.Packet) {
 	}
 }
 
+// setMAC follows the device that holds the row's IP address now, which changes
+// when DHCP gives the address to another one.
+func (d *Device) setMAC(mac string) {
+	if d.MAC != mac {
+		d.MAC = mac
+		d.Vendor = oui.Lookup(mac)
+	}
+}
+
+// forwards reports whether mac is ours or the gateway's. Their frames can carry
+// another host's IP address (hairpinned or relayed traffic), so they do not
+// show who holds it. Caller holds s.mu.
+func (s *State) forwards(mac net.HardwareAddr) bool {
+	return bytes.Equal(mac, s.self.MAC) || bytes.Equal(mac, s.arp[s.self.Gateway.String()])
+}
+
 // touchDevice updates a LAN device keyed by IP. Caller holds s.mu.
 func (s *State) touchDevice(ip net.IP, size uint64, isSrc bool) {
 	key := ip.String()
@@ -302,8 +321,7 @@ func (s *State) touchDevice(ip net.IP, size uint64, isSrc bool) {
 	}
 	if d.MAC == "" {
 		if mac, ok := s.arp[key]; ok {
-			d.MAC = mac.String()
-			d.Vendor = oui.Lookup(d.MAC)
+			d.setMAC(mac.String())
 		}
 	}
 	d.Packets++
@@ -363,9 +381,10 @@ func (s *State) Snapshot() Snapshot {
 		}
 	}
 	for _, d := range s.devices {
-		d.New = s.isNewArrival(d)
-		d.Name = s.names[d.MAC].name
-		snap.Devices = append(snap.Devices, d)
+		c := *d // the caller reads the snapshot after s.mu is released
+		c.New = s.isNewArrival(d)
+		c.Name = s.nameOf(d)
+		snap.Devices = append(snap.Devices, &c)
 	}
 	sortByTotal(snap.Devices)
 	for _, f := range s.flows {
@@ -374,6 +393,10 @@ func (s *State) Snapshot() Snapshot {
 	sortByBytes(snap.Flows)
 	if len(snap.Flows) > 200 {
 		snap.Flows = snap.Flows[:200]
+	}
+	for i, f := range snap.Flows {
+		c := *f
+		snap.Flows[i] = &c
 	}
 	for i := len(s.dns) - 1; i >= 0 && len(snap.DNS) < 100; i-- {
 		snap.DNS = append(snap.DNS, s.dns[i])
