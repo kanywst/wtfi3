@@ -1,5 +1,8 @@
 # wtfi3
 
+> [!NOTE]
+> wtfi3 is archived and no longer maintained (2026-12-27). It sat too close to [wtfi2](https://github.com/kanywst/wtfi2), which finds where your Wi-Fi connection dies, and I am keeping that one. v0.11.0 is the last release. The Homebrew formula is deprecated but still installs. For traffic on your own machine, [sniffnet](https://github.com/GyulyVGC/sniffnet) is actively developed.
+
 [![CI](https://github.com/kanywst/wtfi3/actions/workflows/ci.yml/badge.svg)](https://github.com/kanywst/wtfi3/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/kanywst/wtfi3?sort=semver)](https://github.com/kanywst/wtfi3/releases/latest) [![Go version](https://img.shields.io/github/go-mod/go-version/kanywst/wtfi3)](go.mod) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **wtfi3** shows you who is talking to whom on a WiFi network you administer. Connect to your own network, run one binary, open a browser, and watch every device's flows, DNS lookups, destination hostnames, and bandwidth in real time.

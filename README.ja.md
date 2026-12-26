@@ -1,5 +1,8 @@
 # wtfi3
 
+> [!NOTE]
+> wtfi3 はアーカイブ済みで、今後の更新はありません (2026-12-27)。Wi-Fi の接続がどこで切れているかを調べる [wtfi2](https://github.com/kanywst/wtfi2) と紛らわしかったため、wtfi2 だけを残します。最後のリリースは v0.11.0 です。Homebrew の formula は deprecated ですが、インストールはできます。自分のマシンの通信を見るだけなら [sniffnet](https://github.com/GyulyVGC/sniffnet) が活発に開発されています。
+
 [![CI](https://github.com/kanywst/wtfi3/actions/workflows/ci.yml/badge.svg)](https://github.com/kanywst/wtfi3/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/kanywst/wtfi3?sort=semver)](https://github.com/kanywst/wtfi3/releases/latest) [![Go version](https://img.shields.io/github/go-mod/go-version/kanywst/wtfi3)](go.mod) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **wtfi3** は、自分が管理する WiFi ネットワーク上で「誰が誰と通信しているか」を可視化するツールです。自分のネットワークに接続し、バイナリを 1 つ実行してブラウザを開けば、各デバイスのフロー・DNS 名前解決・接続先ホスト名・帯域をリアルタイムに確認できます。
